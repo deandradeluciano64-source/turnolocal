@@ -11,7 +11,6 @@ import {
   Store,
   UserPlus,
 } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 type ActiveTab = "login" | "register";
 
@@ -64,55 +63,25 @@ export default function MercadoLoginPage() {
       return;
     }
 
-    if (!isSupabaseConfigured || !supabase) {
-      setErrorMessage(
-        "O banco de dados Supabase ainda não está configurado neste ambiente."
-      );
-      return;
-    }
-
     setIsLoading(true);
     try {
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("id, full_name, phone")
-        .eq("role", "store_manager")
-        .eq("phone", loginPhone.trim())
-        .maybeSingle();
+      const response = await fetch("/api/stores/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: loginPhone.trim() }),
+      });
+      const result = await response.json();
 
-      if (profileError) {
-        throw new Error(profileError.message);
-      }
-
-      if (!profile) {
-        setErrorMessage(
-          "Não encontramos um gerente cadastrado com este WhatsApp. Use a aba 'Cadastrar meu Mercado'."
-        );
-        return;
-      }
-
-      const { data: store, error: storeError } = await supabase
-        .from("stores")
-        .select("id, business_name, neighborhood")
-        .eq("owner_id", profile.id)
-        .maybeSingle();
-
-      if (storeError) {
-        throw new Error(storeError.message);
-      }
-
-      if (!store) {
-        setErrorMessage(
-          "Encontramos seu perfil, mas nenhum mercado vinculado. Cadastre novamente."
-        );
+      if (!response.ok) {
+        setErrorMessage(result.error ?? "Erro ao entrar no sistema.");
         return;
       }
 
       saveSessionAndRedirect({
-        storeId: store.id,
-        managerId: profile.id,
-        storeName: store.business_name,
-        storeNeighborhood: store.neighborhood ?? "",
+        storeId: result.storeId,
+        managerId: result.managerId,
+        storeName: result.storeName,
+        storeNeighborhood: result.storeNeighborhood ?? "",
       });
     } catch (err) {
       const message =
@@ -143,53 +112,31 @@ export default function MercadoLoginPage() {
       return;
     }
 
-    if (!isSupabaseConfigured || !supabase) {
-      setErrorMessage(
-        "O banco de dados Supabase ainda não está configurado neste ambiente."
-      );
-      return;
-    }
-
     setIsLoading(true);
     try {
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .insert({
-          role: "store_manager",
-          full_name: managerName.trim(),
+      const response = await fetch("/api/stores/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          managerName: managerName.trim(),
           phone: registerPhone.trim(),
-        })
-        .select("id")
-        .single();
-
-      if (profileError || !profile) {
-        throw new Error(profileError?.message ?? "Erro ao criar gerente.");
-      }
-
-      const { data: store, error: storeError } = await supabase
-        .from("stores")
-        .insert({
-          owner_id: profile.id,
-          business_name: businessName.trim(),
+          businessName: businessName.trim(),
           cnpj: cnpj.trim() || null,
-          category: "Varejo local",
-          address: address.trim(),
           neighborhood: neighborhood.trim(),
-          city: "Guarapuava",
-          state: "PR",
-        })
-        .select("id, business_name, neighborhood")
-        .single();
+          address: address.trim(),
+        }),
+      });
+      const result = await response.json();
 
-      if (storeError || !store) {
-        throw new Error(storeError?.message ?? "Erro ao cadastrar mercado.");
+      if (!response.ok) {
+        throw new Error(result.error ?? "Erro ao cadastrar mercado.");
       }
 
       saveSessionAndRedirect({
-        storeId: store.id,
-        managerId: profile.id,
-        storeName: store.business_name,
-        storeNeighborhood: store.neighborhood ?? "",
+        storeId: result.storeId,
+        managerId: result.managerId,
+        storeName: result.storeName,
+        storeNeighborhood: result.storeNeighborhood ?? "",
       });
     } catch (err) {
       const message =

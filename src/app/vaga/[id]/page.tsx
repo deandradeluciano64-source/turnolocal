@@ -15,7 +15,6 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 interface StoreWithManager {
   id: string;
@@ -86,32 +85,25 @@ function VagaPublicaContent() {
   const [formError, setFormError] = useState<string | null>(null);
   const [workerNotFound, setWorkerNotFound] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
+  const [confirmedManagerPhone, setConfirmedManagerPhone] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     if (!shiftId) return;
 
     const fetchShift = async () => {
-      if (!isSupabaseConfigured || !supabase) {
-        setLoadError("Banco de dados não configurado neste ambiente.");
-        setIsLoading(false);
-        return;
-      }
-
       try {
-        const { data, error } = await supabase
-          .from("shifts")
-          .select(
-            `id, role_needed, description, shift_date, start_time, end_time, pay_amount, spots_total, spots_filled, status,
-             stores ( id, business_name, neighborhood, address, city, owner_id, profiles:owner_id ( full_name, phone ) )`
-          )
-          .eq("id", shiftId)
-          .single();
+        const response = await fetch(
+          `/api/shifts/${encodeURIComponent(shiftId)}/public`
+        );
+        const result = await response.json();
 
-        if (error || !data) {
-          throw new Error(error?.message ?? "Vaga não encontrada.");
+        if (!response.ok || !result.shift) {
+          throw new Error(result.error ?? "Vaga não encontrada.");
         }
 
-        setShift(data as unknown as ShiftPublic);
+        setShift(result.shift as ShiftPublic);
       } catch (err) {
         setLoadError(
           err instanceof Error ? err.message : "Erro ao carregar a vaga."
@@ -129,7 +121,7 @@ function VagaPublicaContent() {
     setFormError(null);
     setWorkerNotFound(false);
 
-    if (!shift || !supabase) return;
+    if (!shift) return;
 
     const digits = onlyDigits(whatsapp);
     if (digits.length < 10) {
@@ -139,88 +131,46 @@ function VagaPublicaContent() {
 
     setIsSubmitting(true);
     try {
-      // 1. Verifica se o WhatsApp existe em profiles com role = 'worker'
-      const { data: workerProfile, error: profileError } = await supabase
-        .from("profiles")
-        .select("id, full_name, phone")
-        .eq("role", "worker")
-        .eq("phone", whatsapp.trim())
-        .maybeSingle();
+      const response = await fetch(`/api/shifts/${shift.id}/accept`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: whatsapp.trim() }),
+      });
+      const result = await response.json();
 
-      if (profileError) {
-        throw new Error(profileError.message);
-      }
-
-      if (!workerProfile) {
+      if (response.status === 404 && result.workerNotFound) {
         setWorkerNotFound(true);
         return;
       }
 
-      // 2. Verifica novamente se ainda há vaga
-      const { data: latestShift, error: latestError } = await supabase
-        .from("shifts")
-        .select("spots_total, spots_filled, status")
-        .eq("id", shift.id)
-        .single();
-
-      if (latestError || !latestShift) {
-        throw new Error("Não foi possível validar a disponibilidade da vaga.");
-      }
-
-      if (
-        latestShift.status !== "open" ||
-        latestShift.spots_filled >= latestShift.spots_total
-      ) {
+      if (response.status === 409) {
         setShift((prev) =>
           prev
             ? {
                 ...prev,
-                spots_filled: latestShift.spots_filled,
-                status: latestShift.status,
+                spots_filled: result.spots_filled ?? prev.spots_filled,
+                status: result.status ?? "filled",
               }
             : prev
         );
-        setFormError("Esta vaga acabou de ser preenchida.");
+        setFormError(result.error ?? "Esta vaga acabou de ser preenchida.");
         return;
       }
 
-      // 3. Salva/atualiza shift_applications com status = 'accepted'
-      const { error: appError } = await supabase
-        .from("shift_applications")
-        .upsert(
-          {
-            shift_id: shift.id,
-            worker_id: workerProfile.id,
-            status: "accepted",
-            accepted_at: new Date().toISOString(),
-          },
-          { onConflict: "shift_id,worker_id" }
-        );
-
-      if (appError) {
-        throw new Error(appError.message);
-      }
-
-      // 4. Incrementa spots_filled e fecha o turno se atingir spots_total
-      const newFilled = latestShift.spots_filled + 1;
-      const newStatus =
-        newFilled >= latestShift.spots_total ? "filled" : "open";
-
-      const { error: updateShiftError } = await supabase
-        .from("shifts")
-        .update({
-          spots_filled: newFilled,
-          status: newStatus,
-        })
-        .eq("id", shift.id);
-
-      if (updateShiftError) {
-        throw new Error(updateShiftError.message);
+      if (!response.ok) {
+        throw new Error(result.error ?? "Erro ao aceitar o turno.");
       }
 
       setShift((prev) =>
-        prev ? { ...prev, spots_filled: newFilled, status: newStatus } : prev
+        prev
+          ? {
+              ...prev,
+              spots_filled: result.spots_filled,
+              status: result.status,
+            }
+          : prev
       );
+      setConfirmedManagerPhone(result.managerPhone ?? null);
       setIsConfirmed(true);
     } catch (err) {
       setFormError(
@@ -260,7 +210,7 @@ function VagaPublicaContent() {
   const remainingSpots = Math.max(0, shift.spots_total - shift.spots_filled);
   const isFull =
     shift.status !== "open" || shift.spots_filled >= shift.spots_total;
-  const managerPhone = shift.stores?.profiles?.phone ?? "";
+  const managerPhone = confirmedManagerPhone ?? shift.stores?.profiles?.phone ?? "";
   const managerWaUrl = managerPhone
     ? `https://wa.me/55${onlyDigits(managerPhone)}?text=${encodeURIComponent(
         `Olá! Acabei de aceitar o turno de ${shift.role_needed} no ${shift.stores?.business_name ?? "mercado"} dia ${formatDateBR(shift.shift_date)}.`

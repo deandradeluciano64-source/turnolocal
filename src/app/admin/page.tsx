@@ -17,7 +17,6 @@ import {
   Store,
   Users,
 } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 type SubscriptionStatus = "trial" | "active" | "past_due";
 
@@ -98,63 +97,41 @@ export default function AdminPage() {
   const [openShiftsCount, setOpenShiftsCount] = useState(0);
   const [completedShiftsCount, setCompletedShiftsCount] = useState(0);
 
-  const loadData = useCallback(async () => {
-    if (!isSupabaseConfigured || !supabase) {
-      setErrorMessage("Supabase não configurado neste ambiente.");
+  const loadData = useCallback(async (passwordOverride?: string) => {
+    const adminPassword =
+      passwordOverride ??
+      (typeof window !== "undefined"
+        ? sessionStorage.getItem(SESSION_KEY) ?? ""
+        : "");
+
+    if (!adminPassword || adminPassword === "true") {
+      setErrorMessage("Digite a senha do administrador novamente.");
       return;
     }
 
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const [storesRes, workersRes, profilesRes, openRes, completedRes] =
-        await Promise.all([
-          supabase
-            .from("stores")
-            .select(
-              "id, business_name, neighborhood, city, subscription_status, profiles:owner_id ( full_name, phone )"
-            )
-            .order("created_at", { ascending: false }),
-          supabase
-            .from("worker_profiles")
-            .select("id, legal_status, skills, bio, rating_avg")
-            .order("created_at", { ascending: false }),
-          supabase.from("profiles").select("id, full_name, phone"),
-          supabase
-            .from("shifts")
-            .select("id", { count: "exact", head: true })
-            .in("status", ["open", "in_progress"]),
-          supabase
-            .from("shifts")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "completed"),
-        ]);
+      const response = await fetch("/api/admin/overview", {
+        headers: { "x-admin-password": adminPassword },
+      });
+      const result = await response.json();
 
-      if (storesRes.error) throw new Error(storesRes.error.message);
-      if (workersRes.error) throw new Error(workersRes.error.message);
-      if (profilesRes.error) throw new Error(profilesRes.error.message);
-
-      const profileMap = new Map<
-        string,
-        { full_name: string; phone: string | null }
-      >();
-      for (const p of profilesRes.data ?? []) {
-        profileMap.set(p.id, { full_name: p.full_name, phone: p.phone });
+      if (response.status === 401) {
+        sessionStorage.removeItem(SESSION_KEY);
+        setIsAuthenticated(false);
+        setAuthError("Sessão expirada ou senha incorreta.");
+        return;
       }
 
-      const mergedWorkers: WorkerRow[] = (workersRes.data ?? []).map((w) => ({
-        id: w.id,
-        legal_status: w.legal_status,
-        skills: w.skills ?? [],
-        bio: w.bio ?? null,
-        rating_avg: w.rating_avg ?? 0,
-        profiles: profileMap.get(w.id) ?? null,
-      }));
+      if (!response.ok) {
+        throw new Error(result.error ?? "Erro ao carregar dados.");
+      }
 
-      setStores((storesRes.data as unknown as StoreRow[]) ?? []);
-      setWorkers(mergedWorkers);
-      setOpenShiftsCount(openRes.count ?? 0);
-      setCompletedShiftsCount(completedRes.count ?? 0);
+      setStores((result.stores as StoreRow[]) ?? []);
+      setWorkers((result.workers as WorkerRow[]) ?? []);
+      setOpenShiftsCount(result.openShiftsCount ?? 0);
+      setCompletedShiftsCount(result.completedShiftsCount ?? 0);
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Erro ao carregar dados."
@@ -165,9 +142,10 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    if (sessionStorage.getItem(SESSION_KEY) === "true") {
+    const saved = sessionStorage.getItem(SESSION_KEY);
+    if (saved && saved !== "true") {
       setIsAuthenticated(true);
-      loadData();
+      loadData(saved);
     }
   }, [loadData]);
 
@@ -184,10 +162,11 @@ export default function AdminPage() {
     }
 
     if (passwordInput === expected) {
-      sessionStorage.setItem(SESSION_KEY, "true");
+      sessionStorage.setItem(SESSION_KEY, passwordInput);
       setIsAuthenticated(true);
+      const pw = passwordInput;
       setPasswordInput("");
-      loadData();
+      loadData(pw);
     } else {
       setAuthError("Senha incorreta. Tente novamente.");
     }
@@ -199,19 +178,27 @@ export default function AdminPage() {
   };
 
   const handleCycleSubscription = async (store: StoreRow) => {
-    if (!supabase) return;
     const current: SubscriptionStatus = store.subscription_status ?? "trial";
     const nextIndex = (SUB_ORDER.indexOf(current) + 1) % SUB_ORDER.length;
     const nextStatus = SUB_ORDER[nextIndex];
+    const adminPassword =
+      typeof window !== "undefined"
+        ? sessionStorage.getItem(SESSION_KEY) ?? ""
+        : "";
 
     setUpdatingStoreId(store.id);
     try {
-      const { error } = await supabase
-        .from("stores")
-        .update({ subscription_status: nextStatus })
-        .eq("id", store.id);
+      const response = await fetch(`/api/admin/stores/${store.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-password": adminPassword,
+        },
+        body: JSON.stringify({ subscription_status: nextStatus }),
+      });
+      const result = await response.json();
 
-      if (error) throw new Error(error.message);
+      if (!response.ok) throw new Error(result.error ?? "Erro ao atualizar.");
 
       setStores((prev) =>
         prev.map((s) =>
@@ -294,7 +281,7 @@ export default function AdminPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={loadData}
+              onClick={() => loadData()}
               className="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />

@@ -15,7 +15,6 @@ import {
   User,
   Wallet,
 } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 type LegalStatusValue = "diarista" | "mei" | "intermitente";
 
@@ -129,53 +128,33 @@ export default function CadastroTrabalhadorPage() {
       return;
     }
 
-    if (!isSupabaseConfigured || !supabase) {
-      setErrorMessage(
-        "O banco de dados Supabase ainda não está configurado neste ambiente. Configure o arquivo .env.local para salvar cadastros."
-      );
-      return;
-    }
-
     setIsSubmitting(true);
 
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      const profileId = user?.id ?? crypto.randomUUID();
-
-      const { error: profileError } = await supabase.from("profiles").insert({
-        id: profileId,
-        role: "worker",
-        full_name: fullName.trim(),
-        phone: whatsapp.trim(),
-      });
-
-      if (profileError) {
-        throw new Error(profileError.message);
-      }
-
       const bioSummary = [
         `Bairro: ${neighborhood.trim()}`,
         `Transporte: ${transport}`,
         `Dias: ${selectedDays.join(", ")}`,
       ].join(" | ");
 
-      const { error: workerError } = await supabase
-        .from("worker_profiles")
-        .insert({
-          id: profileId,
+      const response = await fetch("/api/workers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          phone: whatsapp.trim(),
           legal_status: legalStatus,
           skills: selectedRoles,
           bio: bioSummary,
           pix_key: pixKey.trim() || null,
           city: city.trim(),
           state: "PR",
-        });
+        }),
+      });
 
-      if (workerError) {
-        throw new Error(workerError.message);
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error ?? "Erro ao salvar cadastro.");
       }
 
       setIsSuccess(true);
@@ -184,9 +163,7 @@ export default function CadastroTrabalhadorPage() {
         err instanceof Error
           ? err.message
           : "Não foi possível concluir seu cadastro agora.";
-      setErrorMessage(
-        `Erro ao salvar cadastro: ${message}. Verifique as políticas de acesso no Supabase e tente novamente.`
-      );
+      setErrorMessage(`Erro ao salvar cadastro: ${message}`);
     } finally {
       setIsSubmitting(false);
     }

@@ -14,7 +14,6 @@ import {
   Users,
   ArrowRight,
 } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 interface ShiftRow {
   id: string;
@@ -94,26 +93,17 @@ export default function MercadoPainelPage() {
     if (savedNeighborhood) setStoreNeighborhood(savedNeighborhood);
 
     const fetchShifts = async () => {
-      if (!isSupabaseConfigured || !supabase) {
-        setErrorMessage("Supabase não configurado neste ambiente.");
-        setIsLoading(false);
-        return;
-      }
-
       try {
-        const { data, error } = await supabase
-          .from("shifts")
-          .select(
-            "id, title, role_needed, shift_date, start_time, end_time, pay_amount, spots_total, spots_filled, status"
-          )
-          .eq("store_id", storeId)
-          .order("created_at", { ascending: false });
+        const response = await fetch(
+          `/api/shifts?store_id=${encodeURIComponent(storeId)}`
+        );
+        const result = await response.json();
 
-        if (error) {
-          throw new Error(error.message);
+        if (!response.ok) {
+          throw new Error(result.error ?? "Erro ao carregar turnos.");
         }
 
-        setShifts((data as ShiftRow[]) ?? []);
+        setShifts((result.shifts as ShiftRow[]) ?? []);
       } catch (err) {
         setErrorMessage(
           err instanceof Error ? err.message : "Erro ao carregar turnos."

@@ -20,7 +20,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 interface StoreInfo {
   id: string;
@@ -133,11 +132,6 @@ function MercadoTurnoContent() {
 
   const loadData = useCallback(async (silent = false) => {
     if (!shiftId) return;
-    if (!isSupabaseConfigured || !supabase) {
-      setErrorMessage("Supabase não configurado neste ambiente.");
-      setIsLoading(false);
-      return;
-    }
 
     if (silent) {
       setIsRefreshing(true);
@@ -146,67 +140,19 @@ function MercadoTurnoContent() {
       setErrorMessage(null);
     }
     try {
-      const { data: shiftData, error: shiftError } = await supabase
-        .from("shifts")
-        .select(
-          `id, store_id, role_needed, description, shift_date, start_time, end_time, pay_amount, spots_total, spots_filled, status,
-           stores ( id, business_name, cnpj, neighborhood, address, city )`
-        )
-        .eq("id", shiftId)
-        .single();
+      const response = await fetch(`/api/shifts/${encodeURIComponent(shiftId)}`);
+      const result = await response.json();
 
-      if (shiftError || !shiftData) {
-        throw new Error(shiftError?.message ?? "Turno não encontrado.");
+      if (!response.ok || !result.shift) {
+        throw new Error(result.error ?? "Turno não encontrado.");
       }
 
-      const typedShift = shiftData as unknown as ShiftDetail;
-      setShift(typedShift);
-
-      const { data: appsData, error: appsError } = await supabase
-        .from("shift_applications")
-        .select(
-          `id, shift_id, worker_id, status, check_in_at, check_out_at,
-           worker_profiles (
-             id, cpf, cnpj_mei, legal_status, skills, bio, rating_avg, rating_count, completed_shifts_count,
-             profiles ( id, full_name, phone )
-           )`
-        )
-        .eq("shift_id", shiftId);
-
-      if (appsError) {
-        throw new Error(appsError.message);
-      }
-
-      setApplications((appsData as unknown as ApplicationRow[]) ?? []);
-
-      const { data: workersData, error: workersError } = await supabase
-        .from("worker_profiles")
-        .select(
-          `id, cpf, cnpj_mei, legal_status, skills, bio, rating_avg, rating_count, completed_shifts_count,
-           profiles ( id, full_name, phone )`
-        )
-        .contains("skills", [typedShift.role_needed])
-        .order("rating_avg", { ascending: false });
-
-      if (workersError) {
-        throw new Error(workersError.message);
-      }
-
-      setCompatibleWorkers((workersData as unknown as WorkerProfileRow[]) ?? []);
-
-      // Load existing reviews for this shift
-      const { data: reviewsData } = await supabase
-        .from("reviews")
-        .select("reviewee_id, rating")
-        .eq("shift_id", shiftId);
-
-      if (reviewsData) {
-        const map: Record<string, number> = {};
-        for (const r of reviewsData) {
-          map[r.reviewee_id] = r.rating;
-        }
-        setRatingsMap(map);
-      }
+      setShift(result.shift as ShiftDetail);
+      setApplications((result.applications as ApplicationRow[]) ?? []);
+      setCompatibleWorkers(
+        (result.compatibleWorkers as WorkerProfileRow[]) ?? []
+      );
+      setRatingsMap((result.ratingsMap as Record<string, number>) ?? {});
     } catch (err) {
       if (!silent) {
         setErrorMessage(
@@ -242,20 +188,17 @@ function MercadoTurnoContent() {
     shift?.stores?.neighborhood?.toLowerCase().trim() ?? "";
 
   const handleCallWhatsApp = async (worker: WorkerProfileRow) => {
-    if (!shift || !supabase || !worker.profiles?.phone) return;
+    if (!shift || !worker.profiles?.phone) return;
 
     setActionLoadingId(worker.id);
     try {
-      const { error } = await supabase.from("shift_applications").upsert(
-        {
-          shift_id: shift.id,
-          worker_id: worker.id,
-          status: "notified",
-        },
-        { onConflict: "shift_id,worker_id" }
-      );
+      const response = await fetch(`/api/shifts/${shift.id}/notify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ worker_id: worker.id }),
+      });
 
-      if (!error) {
+      if (response.ok) {
         setApplications((prev) => {
           const exists = prev.some((a) => a.worker_id === worker.id);
           if (exists) {
@@ -304,21 +247,21 @@ function MercadoTurnoContent() {
   };
 
   const handleCheckIn = async (app: ApplicationRow) => {
-    if (!supabase) return;
     setActionLoadingId(app.id);
     try {
-      const now = new Date().toISOString();
-      const { error } = await supabase
-        .from("shift_applications")
-        .update({ status: "checked_in", check_in_at: now })
-        .eq("id", app.id);
+      const response = await fetch(`/api/applications/${app.id}/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "checkin" }),
+      });
+      const result = await response.json();
 
-      if (error) throw new Error(error.message);
+      if (!response.ok) throw new Error(result.error ?? "Erro no check-in.");
 
       setApplications((prev) =>
         prev.map((a) =>
           a.id === app.id
-            ? { ...a, status: "checked_in", check_in_at: now }
+            ? { ...a, status: "checked_in", check_in_at: result.check_in_at }
             : a
         )
       );
@@ -332,33 +275,22 @@ function MercadoTurnoContent() {
   };
 
   const handleNoShow = async (app: ApplicationRow) => {
-    if (!supabase || !shift) return;
+    if (!shift) return;
     setActionLoadingId(app.id);
     try {
-      const { error } = await supabase
-        .from("shift_applications")
-        .update({ status: "no_show" })
-        .eq("id", app.id);
+      const response = await fetch(`/api/applications/${app.id}/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "no_show" }),
+      });
+      const result = await response.json();
 
-      if (error) throw new Error(error.message);
-
-      // Reduce rating_avg by 0.5 (minimum 1.0)
-      const currentRating = Number(app.worker_profiles?.rating_avg ?? 5);
-      const newRating = Math.max(1.0, Number((currentRating - 0.5).toFixed(2)));
-      await supabase
-        .from("worker_profiles")
-        .update({ rating_avg: newRating })
-        .eq("id", app.worker_id);
-
-      // Release 1 spot in shifts
-      const newFilled = Math.max(0, shift.spots_filled - 1);
-      await supabase
-        .from("shifts")
-        .update({ spots_filled: newFilled, status: "open" })
-        .eq("id", shift.id);
+      if (!response.ok) throw new Error(result.error ?? "Erro ao registrar falta.");
 
       setShift((prev) =>
-        prev ? { ...prev, spots_filled: newFilled, status: "open" } : prev
+        prev
+          ? { ...prev, spots_filled: result.spots_filled, status: "open" }
+          : prev
       );
       setApplications((prev) =>
         prev.map((a) => (a.id === app.id ? { ...a, status: "no_show" } : a))
@@ -371,24 +303,16 @@ function MercadoTurnoContent() {
   };
 
   const handleCheckOut = async (app: ApplicationRow) => {
-    if (!supabase) return;
     setActionLoadingId(app.id);
     try {
-      const now = new Date().toISOString();
-      const { error } = await supabase
-        .from("shift_applications")
-        .update({ status: "completed", check_out_at: now })
-        .eq("id", app.id);
+      const response = await fetch(`/api/applications/${app.id}/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "checkout" }),
+      });
+      const result = await response.json();
 
-      if (error) throw new Error(error.message);
-
-      const currentCount = Number(
-        app.worker_profiles?.completed_shifts_count ?? 0
-      );
-      await supabase
-        .from("worker_profiles")
-        .update({ completed_shifts_count: currentCount + 1 })
-        .eq("id", app.worker_id);
+      if (!response.ok) throw new Error(result.error ?? "Erro no check-out.");
 
       setApplications((prev) =>
         prev.map((a) =>
@@ -396,11 +320,11 @@ function MercadoTurnoContent() {
             ? {
                 ...a,
                 status: "completed",
-                check_out_at: now,
+                check_out_at: result.check_out_at,
                 worker_profiles: a.worker_profiles
                   ? {
                       ...a.worker_profiles,
-                      completed_shifts_count: currentCount + 1,
+                      completed_shifts_count: result.completed_shifts_count,
                     }
                   : null,
               }
@@ -417,7 +341,7 @@ function MercadoTurnoContent() {
   };
 
   const handleRateWorker = async (app: ApplicationRow, rating: number) => {
-    if (!supabase || !shift) return;
+    if (!shift) return;
     const managerId =
       typeof window !== "undefined" ? localStorage.getItem("manager_id") : null;
     if (!managerId) {
@@ -427,32 +351,19 @@ function MercadoTurnoContent() {
 
     setActionLoadingId(app.id);
     try {
-      const { error: reviewError } = await supabase.from("reviews").upsert(
-        {
+      const response = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           shift_id: shift.id,
           reviewer_id: managerId,
           reviewee_id: app.worker_id,
           rating,
-        },
-        { onConflict: "shift_id,reviewer_id,reviewee_id" }
-      );
+        }),
+      });
+      const result = await response.json();
 
-      if (reviewError) throw new Error(reviewError.message);
-
-      // Recalculate rating_avg from all reviews for this worker
-      const { data: allReviews } = await supabase
-        .from("reviews")
-        .select("rating")
-        .eq("reviewee_id", app.worker_id);
-
-      if (allReviews && allReviews.length > 0) {
-        const sum = allReviews.reduce((acc, r) => acc + Number(r.rating), 0);
-        const avg = Number((sum / allReviews.length).toFixed(2));
-        await supabase
-          .from("worker_profiles")
-          .update({ rating_avg: avg, rating_count: allReviews.length })
-          .eq("id", app.worker_id);
-      }
+      if (!response.ok) throw new Error(result.error ?? "Erro ao avaliar.");
 
       setRatingsMap((prev) => ({ ...prev, [app.worker_id]: rating }));
     } catch (err) {

@@ -17,7 +17,6 @@ import {
   Plus,
   Users,
 } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 const ROLE_OPTIONS = [
   "Caixa",
@@ -101,13 +100,6 @@ export default function NovoTurnoPage() {
       return;
     }
 
-    if (!isSupabaseConfigured || !supabase) {
-      setErrorMessage(
-        "O banco de dados Supabase ainda não está configurado neste ambiente."
-      );
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       const descriptionParts: string[] = [];
@@ -118,30 +110,28 @@ export default function NovoTurnoPage() {
         descriptionParts.push(`Observação: ${notes.trim()}`);
       }
 
-      const { data: newShift, error } = await supabase
-        .from("shifts")
-        .insert({
+      const response = await fetch("/api/shifts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           store_id: storeId,
-          title: `Turno de ${roleNeeded}`,
           role_needed: roleNeeded,
-          description: descriptionParts.length > 0 ? descriptionParts.join(" | ") : null,
-          legal_status: "diarista",
-          status: "open",
+          description:
+            descriptionParts.length > 0 ? descriptionParts.join(" | ") : null,
           shift_date: shiftDate,
           start_time: startTime,
           end_time: endTime,
           pay_amount: parsedPay,
           spots_total: spotsTotal,
-          spots_filled: 0,
-        })
-        .select("id")
-        .single();
+        }),
+      });
+      const result = await response.json();
 
-      if (error || !newShift) {
-        throw new Error(error?.message ?? "Erro ao criar turno.");
+      if (!response.ok || !result.id) {
+        throw new Error(result.error ?? "Erro ao criar turno.");
       }
 
-      router.push(`/mercado/turno/${newShift.id}`);
+      router.push(`/mercado/turno/${result.id}`);
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Erro ao salvar o turno."
