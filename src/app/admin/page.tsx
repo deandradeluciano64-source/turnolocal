@@ -107,34 +107,52 @@ export default function AdminPage() {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const [storesRes, workersRes, openRes, completedRes] = await Promise.all([
-        supabase
-          .from("stores")
-          .select(
-            "id, business_name, neighborhood, city, subscription_status, profiles:owner_id ( full_name, phone )"
-          )
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("worker_profiles")
-          .select(
-            "id, legal_status, skills, bio, rating_avg, profiles:id ( full_name, phone )"
-          )
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("shifts")
-          .select("id", { count: "exact", head: true })
-          .in("status", ["open", "in_progress"]),
-        supabase
-          .from("shifts")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "completed"),
-      ]);
+      const [storesRes, workersRes, profilesRes, openRes, completedRes] =
+        await Promise.all([
+          supabase
+            .from("stores")
+            .select(
+              "id, business_name, neighborhood, city, subscription_status, profiles:owner_id ( full_name, phone )"
+            )
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("worker_profiles")
+            .select("id, legal_status, skills, bio, rating_avg")
+            .order("created_at", { ascending: false }),
+          supabase.from("profiles").select("id, full_name, phone"),
+          supabase
+            .from("shifts")
+            .select("id", { count: "exact", head: true })
+            .in("status", ["open", "in_progress"]),
+          supabase
+            .from("shifts")
+            .select("id", { count: "exact", head: true })
+            .eq("status", "completed"),
+        ]);
 
       if (storesRes.error) throw new Error(storesRes.error.message);
       if (workersRes.error) throw new Error(workersRes.error.message);
+      if (profilesRes.error) throw new Error(profilesRes.error.message);
+
+      const profileMap = new Map<
+        string,
+        { full_name: string; phone: string | null }
+      >();
+      for (const p of profilesRes.data ?? []) {
+        profileMap.set(p.id, { full_name: p.full_name, phone: p.phone });
+      }
+
+      const mergedWorkers: WorkerRow[] = (workersRes.data ?? []).map((w) => ({
+        id: w.id,
+        legal_status: w.legal_status,
+        skills: w.skills ?? [],
+        bio: w.bio ?? null,
+        rating_avg: w.rating_avg ?? 0,
+        profiles: profileMap.get(w.id) ?? null,
+      }));
 
       setStores((storesRes.data as unknown as StoreRow[]) ?? []);
-      setWorkers((workersRes.data as unknown as WorkerRow[]) ?? []);
+      setWorkers(mergedWorkers);
       setOpenShiftsCount(openRes.count ?? 0);
       setCompletedShiftsCount(completedRes.count ?? 0);
     } catch (err) {
