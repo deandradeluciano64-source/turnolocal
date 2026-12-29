@@ -36,6 +36,7 @@ export default function MercadoLoginPage() {
   const [cnpj, setCnpj] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
   const [address, setAddress] = useState("");
+  const [lgpdConsent, setLgpdConsent] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -109,6 +110,13 @@ export default function MercadoLoginPage() {
 
     if (!businessName.trim() || !neighborhood.trim() || !address.trim()) {
       setErrorMessage("Preencha Nome Fantasia, Bairro e Endereço da loja.");
+      return;
+    }
+
+    if (!lgpdConsent) {
+      setErrorMessage(
+        "Você precisa concordar com o aviso de privacidade (LGPD) para concluir o cadastro."
+      );
       return;
     }
 
@@ -382,6 +390,22 @@ export default function MercadoLoginPage() {
                 className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-[#F8FAFC] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#10B981] focus:border-[#10B981]"
               />
             </div>
+
+            <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={lgpdConsent}
+                onChange={(e) => setLgpdConsent(e.target.checked)}
+                required
+                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#10B981] focus:ring-[#10B981] shrink-0"
+              />
+              <span className="text-xs text-slate-600 leading-relaxed">
+                Concordo com o uso e compartilhamento do meu WhatsApp
+                exclusivamente entre estabelecimentos e trabalhadores
+                cadastrados no TurnoLocal para contato sobre turnos e diárias,
+                conforme a LGPD.
+              </span>
+            </label>
 
             <button
               type="submit"
