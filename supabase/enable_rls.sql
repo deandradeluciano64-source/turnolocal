@@ -19,6 +19,14 @@ REVOKE ALL ON TABLE public.shifts FROM anon, authenticated;
 REVOKE ALL ON TABLE public.shift_applications FROM anon, authenticated;
 REVOKE ALL ON TABLE public.reviews FROM anon, authenticated;
 
+-- Garante permissão explícita para a role service_role (usada nas API Routes)
+GRANT ALL ON TABLE public.profiles TO service_role;
+GRANT ALL ON TABLE public.stores TO service_role;
+GRANT ALL ON TABLE public.worker_profiles TO service_role;
+GRANT ALL ON TABLE public.shifts TO service_role;
+GRANT ALL ON TABLE public.shift_applications TO service_role;
+GRANT ALL ON TABLE public.reviews TO service_role;
+
 -- Remove políticas permissivas antigas, caso existam
 DROP POLICY IF EXISTS "allow_all_profiles" ON public.profiles;
 DROP POLICY IF EXISTS "allow_all_stores" ON public.stores;
