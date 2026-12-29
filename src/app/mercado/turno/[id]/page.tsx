@@ -14,6 +14,7 @@ import {
   MapPin,
   MessageCircle,
   Printer,
+  RefreshCw,
   Star,
   UserX,
   Users,
@@ -125,11 +126,12 @@ function MercadoTurnoContent() {
   );
   const [ratingsMap, setRatingsMap] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [receiptApp, setReceiptApp] = useState<ApplicationRow | null>(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (silent = false) => {
     if (!shiftId) return;
     if (!isSupabaseConfigured || !supabase) {
       setErrorMessage("Supabase não configurado neste ambiente.");
@@ -137,8 +139,12 @@ function MercadoTurnoContent() {
       return;
     }
 
-    setIsLoading(true);
-    setErrorMessage(null);
+    if (silent) {
+      setIsRefreshing(true);
+    } else {
+      setIsLoading(true);
+      setErrorMessage(null);
+    }
     try {
       const { data: shiftData, error: shiftError } = await supabase
         .from("shifts")
@@ -202,16 +208,23 @@ function MercadoTurnoContent() {
         setRatingsMap(map);
       }
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Erro ao carregar dados do turno."
-      );
+      if (!silent) {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Erro ao carregar dados do turno."
+        );
+      }
     } finally {
       setIsLoading(false);
+      setIsRefreshing(false);
     }
   }, [shiftId]);
 
   useEffect(() => {
     loadData();
+    const interval = setInterval(() => {
+      loadData(true);
+    }, 5000);
+    return () => clearInterval(interval);
   }, [loadData]);
 
   const confirmedApps = applications.filter((app) =>
@@ -490,10 +503,24 @@ function MercadoTurnoContent() {
               <ArrowLeft className="w-5 h-5" />
               Painel
             </Link>
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/10 text-[#10B981]">
-              {shift.spots_filled}/{shift.spots_total}{" "}
-              {shift.spots_total === 1 ? "vaga preenchida" : "vagas preenchidas"}
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => loadData(true)}
+                disabled={isRefreshing}
+                className="text-xs font-semibold text-slate-200 hover:text-white inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer disabled:opacity-70"
+                title="Atualizar lista"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+                />
+                <span>Atualizar</span>
+              </button>
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/10 text-[#10B981]">
+                {shift.spots_filled}/{shift.spots_total}{" "}
+                {shift.spots_total === 1 ? "vaga preenchida" : "vagas preenchidas"}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-start justify-between gap-3">
