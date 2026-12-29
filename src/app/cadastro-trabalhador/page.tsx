@@ -509,8 +509,15 @@ export default function CadastroTrabalhadorPage() {
             <span className="text-xs text-slate-600 leading-relaxed">
               Concordo com o uso e compartilhamento do meu WhatsApp
               exclusivamente entre estabelecimentos e trabalhadores cadastrados
-              no TurnoLocal para contato sobre turnos e diárias, conforme a
-              LGPD.
+              no TurnoLocal para contato sobre turnos e diárias, conforme a{" "}
+              <Link
+                href="/privacidade"
+                target="_blank"
+                className="font-semibold text-[#0F172A] underline hover:text-[#10B981]"
+              >
+                Política de Privacidade (LGPD)
+              </Link>
+              .
             </span>
           </label>
 

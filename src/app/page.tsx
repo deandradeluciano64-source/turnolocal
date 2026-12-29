@@ -129,10 +129,18 @@ export default function HomePage() {
 
       {/* Rodapé simples */}
       <footer className="w-full border-t border-slate-200/80 bg-white py-5 px-4">
-        <p className="max-w-lg mx-auto text-center text-xs text-slate-500">
-          TurnoLocal — Turnos sob demanda para supermercados, panificadoras e
-          varejo local.
-        </p>
+        <div className="max-w-lg mx-auto text-center text-xs text-slate-500 flex flex-col gap-1.5">
+          <p>
+            TurnoLocal — Turnos sob demanda para supermercados, panificadoras e
+            varejo local.
+          </p>
+          <Link
+            href="/privacidade"
+            className="font-semibold text-[#0F172A] hover:text-[#10B981] underline transition-colors"
+          >
+            Política de Privacidade e Termos de Uso (LGPD)
+          </Link>
+        </div>
       </footer>
     </div>
   );
