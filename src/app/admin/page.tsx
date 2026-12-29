@@ -149,26 +149,44 @@ export default function AdminPage() {
     }
   }, [loadData]);
 
-  const handleLogin = (event: FormEvent<HTMLFormElement>) => {
+  const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAuthError(null);
-    const expected = process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
+    const pw = passwordInput.trim();
 
-    if (!expected) {
-      setAuthError(
-        "Variável NEXT_PUBLIC_ADMIN_PASSWORD não configurada no .env.local."
-      );
+    if (!pw) {
+      setAuthError("Digite a senha do administrador.");
       return;
     }
 
-    if (passwordInput === expected) {
-      sessionStorage.setItem(SESSION_KEY, passwordInput);
+    setIsLoading(true);
+    try {
+      const response = await fetch("/api/admin/overview", {
+        headers: { "x-admin-password": pw },
+      });
+      const result = await response.json();
+
+      if (response.status === 401) {
+        setAuthError("Senha incorreta ou ADMIN_PASSWORD não configurada no servidor.");
+        return;
+      }
+
+      if (!response.ok) {
+        setAuthError(result.error ?? "Erro ao validar acesso.");
+        return;
+      }
+
+      sessionStorage.setItem(SESSION_KEY, pw);
       setIsAuthenticated(true);
-      const pw = passwordInput;
       setPasswordInput("");
-      loadData(pw);
-    } else {
-      setAuthError("Senha incorreta. Tente novamente.");
+      setStores((result.stores as StoreRow[]) ?? []);
+      setWorkers((result.workers as WorkerRow[]) ?? []);
+      setOpenShiftsCount(result.openShiftsCount ?? 0);
+      setCompletedShiftsCount(result.completedShiftsCount ?? 0);
+    } catch {
+      setAuthError("Não foi possível conectar ao servidor.");
+    } finally {
+      setIsLoading(false);
     }
   };
 

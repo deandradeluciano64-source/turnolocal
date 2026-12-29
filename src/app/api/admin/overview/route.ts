@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 function isAuthorized(request: Request): boolean {
-  const expected =
-    process.env.ADMIN_PASSWORD ?? process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "";
+  const expected = process.env.ADMIN_PASSWORD?.trim() ?? "";
   if (!expected) return false;
-  const provided = request.headers.get("x-admin-password") ?? "";
+  const provided = request.headers.get("x-admin-password")?.trim() ?? "";
   return provided === expected;
 }
 
