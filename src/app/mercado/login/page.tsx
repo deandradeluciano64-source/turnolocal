@@ -28,10 +28,12 @@ export default function MercadoLoginPage() {
 
   // Login state
   const [loginPhone, setLoginPhone] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
 
   // Register state
   const [managerName, setManagerName] = useState("");
   const [registerPhone, setRegisterPhone] = useState("");
+  const [registerPassword, setRegisterPassword] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [cnpj, setCnpj] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
@@ -64,12 +66,20 @@ export default function MercadoLoginPage() {
       return;
     }
 
+    if (!loginPassword) {
+      setErrorMessage("Informe sua senha.");
+      return;
+    }
+
     setIsLoading(true);
     try {
       const response = await fetch("/api/stores/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: loginPhone.trim() }),
+        body: JSON.stringify({
+          phone: loginPhone.trim(),
+          password: loginPassword,
+        }),
       });
       const result = await response.json();
 
@@ -108,6 +118,11 @@ export default function MercadoLoginPage() {
       return;
     }
 
+    if (registerPassword.length < 6) {
+      setErrorMessage("Crie uma senha com pelo menos 6 caracteres.");
+      return;
+    }
+
     if (!businessName.trim() || !neighborhood.trim() || !address.trim()) {
       setErrorMessage("Preencha Nome Fantasia, Bairro e Endereço da loja.");
       return;
@@ -128,6 +143,7 @@ export default function MercadoLoginPage() {
         body: JSON.stringify({
           managerName: managerName.trim(),
           phone: registerPhone.trim(),
+          password: registerPassword,
           businessName: businessName.trim(),
           cnpj: cnpj.trim() || null,
           neighborhood: neighborhood.trim(),
@@ -255,6 +271,24 @@ export default function MercadoLoginPage() {
               />
             </div>
 
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="loginPassword"
+                className="text-sm font-semibold text-[#0F172A]"
+              >
+                Senha
+              </label>
+              <input
+                id="loginPassword"
+                type="password"
+                placeholder="Digite sua senha"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                required
+                className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-[#F8FAFC] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#10B981] focus:border-[#10B981]"
+              />
+            </div>
+
             <button
               type="submit"
               disabled={isLoading}
@@ -310,6 +344,24 @@ export default function MercadoLoginPage() {
                 onChange={(e) =>
                   setRegisterPhone(formatWhatsApp(e.target.value))
                 }
+                required
+                className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-[#F8FAFC] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#10B981] focus:border-[#10B981]"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="registerPassword"
+                className="text-sm font-semibold text-[#0F172A]"
+              >
+                Crie uma senha (mín. 6 caracteres)
+              </label>
+              <input
+                id="registerPassword"
+                type="password"
+                placeholder="Ex.: Senha forte com letras e números"
+                value={registerPassword}
+                onChange={(e) => setRegisterPassword(e.target.value)}
                 required
                 className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-[#F8FAFC] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#10B981] focus:border-[#10B981]"
               />

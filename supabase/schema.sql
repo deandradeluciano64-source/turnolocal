@@ -63,6 +63,7 @@ CREATE TABLE public.profiles (
   role user_role NOT NULL DEFAULT 'worker',
   full_name TEXT NOT NULL,
   phone TEXT,
+  password_hash TEXT,
   avatar_url TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

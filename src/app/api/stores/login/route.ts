@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { verifyPassword } from "@/lib/password";
 
 export async function POST(request: Request) {
   try {
-    const { phone } = (await request.json()) ?? {};
-    if (!phone) {
+    const { phone, password } = (await request.json()) ?? {};
+    if (!phone || !password) {
       return NextResponse.json(
-        { error: "Informe o WhatsApp do gerente." },
+        { error: "Informe o WhatsApp e a senha do gerente." },
         { status: 400 }
       );
     }
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
 
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("id, full_name, phone")
+      .select("id, full_name, phone, password_hash")
       .eq("role", "store_manager")
       .eq("phone", String(phone).trim())
       .maybeSingle();
@@ -31,9 +32,19 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Não encontramos um gerente cadastrado com este WhatsApp. Use a aba 'Cadastrar Mercado'.",
+            "WhatsApp ou senha incorretos. Se ainda não tem conta, use a aba 'Cadastrar Mercado'.",
         },
-        { status: 404 }
+        { status: 401 }
+      );
+    }
+
+    if (
+      !profile.password_hash ||
+      !verifyPassword(String(password), profile.password_hash)
+    ) {
+      return NextResponse.json(
+        { error: "WhatsApp ou senha incorretos." },
+        { status: 401 }
       );
     }
 

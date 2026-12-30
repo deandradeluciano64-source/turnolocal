@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { hashPassword } from "@/lib/password";
 
 export async function POST(request: Request) {
   try {
@@ -7,15 +8,30 @@ export async function POST(request: Request) {
     const {
       managerName,
       phone,
+      password,
       businessName,
       cnpj,
       neighborhood,
       address,
     } = body ?? {};
 
-    if (!managerName || !phone || !businessName || !neighborhood || !address) {
+    if (
+      !managerName ||
+      !phone ||
+      !password ||
+      !businessName ||
+      !neighborhood ||
+      !address
+    ) {
       return NextResponse.json(
         { error: "Preencha todos os campos obrigatórios." },
+        { status: 400 }
+      );
+    }
+
+    if (String(password).length < 6) {
+      return NextResponse.json(
+        { error: "A senha deve ter pelo menos 6 caracteres." },
         { status: 400 }
       );
     }
@@ -28,6 +44,7 @@ export async function POST(request: Request) {
         role: "store_manager",
         full_name: String(managerName).trim(),
         phone: String(phone).trim(),
+        password_hash: hashPassword(String(password)),
       })
       .select("id")
       .single();
