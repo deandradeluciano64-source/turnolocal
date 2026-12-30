@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Loader2,
   LogIn,
+  MapPin,
   Store,
   UserPlus,
 } from "lucide-react";
@@ -199,6 +200,15 @@ export default function MercadoLoginPage() {
           </h1>
           <p className="text-sm text-slate-600">
             Abra turnos extras e encontre trabalhadores disponíveis rapidamente.
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 flex items-start gap-2.5 text-sm text-emerald-900">
+          <MapPin className="w-5 h-5 text-[#10B981] shrink-0 mt-0.5" />
+          <p className="leading-snug">
+            <strong>Atenção:</strong> No momento, o TurnoLocal atende
+            exclusivamente moradores e estabelecimentos de{" "}
+            <strong>Guarapuava - PR</strong>.
           </p>
         </div>
 

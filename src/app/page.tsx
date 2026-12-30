@@ -70,6 +70,11 @@ export default function HomePage() {
             quem quer fazer renda extra sem burocracia e sem vínculo fixo.
           </p>
 
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-sm font-semibold text-emerald-800 text-center sm:text-left">
+            📍 Operação inicial exclusiva para moradores e estabelecimentos de
+            Guarapuava - PR.
+          </div>
+
           {/* Dois caminhos claros */}
           <div className="flex flex-col gap-3 pt-2">
             <Link

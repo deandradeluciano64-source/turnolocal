@@ -259,6 +259,15 @@ export default function CadastroTrabalhadorPage() {
           </p>
         </div>
 
+        <div className="mb-5 rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 flex items-start gap-2.5 text-sm text-emerald-900">
+          <MapPin className="w-5 h-5 text-[#10B981] shrink-0 mt-0.5" />
+          <p className="leading-snug">
+            <strong>Atenção:</strong> No momento, o TurnoLocal atende
+            exclusivamente moradores e estabelecimentos de{" "}
+            <strong>Guarapuava - PR</strong>.
+          </p>
+        </div>
+
         <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
           {/* Bloco 1: Dados pessoais */}
           <section className="bg-white rounded-2xl border border-slate-200/80 p-4 flex flex-col gap-4 shadow-xs">
